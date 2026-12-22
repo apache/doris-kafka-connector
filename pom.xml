@@ -90,6 +90,7 @@
         <jackson.version>2.13.2.1</jackson.version>
         <httpcomponents.version>4.5.13</httpcomponents.version>
         <commons-io.version>2.3</commons-io.version>
+        <commons-lang3.version>3.8.1</commons-lang3.version>
         <geometry.version>2.2.0</geometry.version>
         <testcontainers.version>1.21.4</testcontainers.version>
         <awssdk.version>2.29.52</awssdk.version>
@@ -108,6 +109,14 @@
             <groupId>commons-io</groupId>
             <artifactId>commons-io</artifactId>
             <version>${commons-io.version}</version>
+        </dependency>
+        <!-- Six classes import org.apache.commons.lang3, but it only reached the compile
+             classpath transitively through connect-runtime, which is provided scope, so the
+             shaded jar does not bundle it. Declare it explicitly so it becomes part of the jar. -->
+        <dependency>
+            <groupId>org.apache.commons</groupId>
+            <artifactId>commons-lang3</artifactId>
+            <version>${commons-lang3.version}</version>
         </dependency>
         <!-- https://mvnrepository.com/artifact/org.apache.kafka/connect-api -->
         <dependency>
