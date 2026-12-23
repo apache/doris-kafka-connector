@@ -42,7 +42,7 @@ public class AsyncDorisStreamLoadTlsTest {
                 200,
                 "{\"TxnId\":1,\"Status\":\"Success\",\"Message\":\"OK\",\"TwoPhaseCommit\":\"true\"}");
         AsyncDorisStreamLoad streamLoad =
-                new AsyncDorisStreamLoad(backendUtils, options, "topic", "table", httpClient);
+                new AsyncDorisStreamLoad(backendUtils, options, "topic", "db", "table", httpClient);
         RecordBuffer buffer = new RecordBuffer();
         buffer.insert("{\"id\":1}");
 

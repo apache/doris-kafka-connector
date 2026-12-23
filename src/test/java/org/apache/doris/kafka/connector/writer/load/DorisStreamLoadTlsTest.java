@@ -42,7 +42,7 @@ public class DorisStreamLoadTlsTest {
                 200,
                 "{\"TxnId\":1,\"Status\":\"Success\",\"Message\":\"OK\",\"TwoPhaseCommit\":\"true\"}");
         DorisStreamLoad streamLoad =
-                new DorisStreamLoad(backendUtils, options, "topic", "table", httpClient);
+                new DorisStreamLoad(backendUtils, options, "topic", "db", "table", httpClient);
         RecordBuffer buffer = new RecordBuffer();
         buffer.insert("{\"id\":1}");
 

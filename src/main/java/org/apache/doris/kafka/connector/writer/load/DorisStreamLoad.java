@@ -60,11 +60,16 @@ public class DorisStreamLoad extends DataLoad {
     private final boolean enableGzCompress;
 
     public DorisStreamLoad(
-            BackendUtils backendUtils, DorisOptions dorisOptions, String topic, String table) {
+            BackendUtils backendUtils,
+            DorisOptions dorisOptions,
+            String topic,
+            String database,
+            String table) {
         this(
                 backendUtils,
                 dorisOptions,
                 topic,
+                database,
                 table,
                 new HttpUtils(dorisOptions.getTlsOptions()).getHttpClient());
     }
@@ -73,9 +78,10 @@ public class DorisStreamLoad extends DataLoad {
             BackendUtils backendUtils,
             DorisOptions dorisOptions,
             String topic,
+            String database,
             String table,
             CloseableHttpClient httpClient) {
-        this.database = dorisOptions.getDatabase();
+        this.database = database;
         this.table = table;
         this.user = dorisOptions.getUser();
         this.password = dorisOptions.getPassword();

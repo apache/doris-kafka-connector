@@ -73,11 +73,11 @@ public class SchemaChangeManager implements Serializable {
         }
     }
 
-    public void addColumnDDL(String tableName, RecordDescriptor.FieldDescriptor field) {
+    public void addColumnDDL(
+            String database, String tableName, RecordDescriptor.FieldDescriptor field) {
         try {
             // check the add column whether exist in table.
-            if (dorisSystemService.isColumnExist(
-                    dorisOptions.getDatabase(), tableName, field.getName())) {
+            if (dorisSystemService.isColumnExist(database, tableName, field.getName())) {
                 LOG.warn(
                         "The column {} already exists in table {}, no need to add it again",
                         field.getName(),
@@ -85,8 +85,8 @@ public class SchemaChangeManager implements Serializable {
                 return;
             }
 
-            String addColumnDDL = buildAddColumnDDL(dorisOptions.getDatabase(), tableName, field);
-            boolean status = execute(addColumnDDL, dorisOptions.getDatabase());
+            String addColumnDDL = buildAddColumnDDL(database, tableName, field);
+            boolean status = execute(addColumnDDL, database);
             LOG.info(
                     "Add missing column for {} table, ddl={}, status={}",
                     tableName,

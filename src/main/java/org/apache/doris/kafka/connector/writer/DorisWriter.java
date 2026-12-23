@@ -96,7 +96,8 @@ public abstract class DorisWriter {
 
         this.dorisOptions = dorisOptions;
         this.connectionProvider = connectionProvider;
-        this.recordService = new RecordService(dorisOptions, dorisSystemService);
+        this.recordService =
+                new RecordService(dorisOptions, dorisSystemService, dbName, this.tableName);
         this.connectMonitor = connectMonitor;
     }
 

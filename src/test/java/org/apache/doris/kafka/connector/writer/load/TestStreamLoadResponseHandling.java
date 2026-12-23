@@ -99,12 +99,8 @@ public class TestStreamLoadResponseHandling {
         BackendUtils backendUtils = mock(BackendUtils.class);
         when(backendUtils.getAvailableBackend()).thenReturn("127.0.0.1:8040");
         restServiceMock = mockStatic(RestService.class);
-        DorisStreamLoad streamLoad =
-                new DorisStreamLoad(backendUtils, dorisOptions, "topic_test", "test_kafka_tbl");
-        Field clientField = DorisStreamLoad.class.getDeclaredField("httpClient");
-        clientField.setAccessible(true);
-        clientField.set(streamLoad, httpClient);
-        return streamLoad;
+        return new DorisStreamLoad(
+                backendUtils, dorisOptions, "topic_test", "db", "test_kafka_tbl", httpClient);
     }
 
     /** Build an AsyncDorisStreamLoad and drive its inner executor with a mocked http client. */
@@ -115,10 +111,12 @@ public class TestStreamLoadResponseHandling {
         restServiceMock = mockStatic(RestService.class);
         AsyncDorisStreamLoad streamLoad =
                 new AsyncDorisStreamLoad(
-                        backendUtils, dorisOptions, "topic_test", "test_kafka_tbl");
-        Field clientField = AsyncDorisStreamLoad.class.getDeclaredField("httpClient");
-        clientField.setAccessible(true);
-        clientField.set(streamLoad, httpClient);
+                        backendUtils,
+                        dorisOptions,
+                        "topic_test",
+                        "db",
+                        "test_kafka_tbl",
+                        httpClient);
         streamLoad.close();
         return streamLoad.new LoadAsyncExecutor();
     }
@@ -306,7 +304,7 @@ public class TestStreamLoadResponseHandling {
                         mock(DorisConnectMonitor.class));
         writer.setDorisStreamLoad(streamLoad);
         restServiceMock
-                .when(() -> RestService.isUniqueKeyType(any(), any(), any()))
+                .when(() -> RestService.isUniqueKeyType(any(), any(), any(), any()))
                 .thenReturn(false);
 
         writer.insert(newSinkRecord("topic_test", "{\"id\":1}", 100));
@@ -334,11 +332,12 @@ public class TestStreamLoadResponseHandling {
         restServiceMock = mockStatic(RestService.class);
         AsyncDorisStreamLoad streamLoad =
                 new AsyncDorisStreamLoad(
-                        backendUtils, dorisOptions, "topic_test", "test_kafka_tbl");
-        Field clientField = AsyncDorisStreamLoad.class.getDeclaredField("httpClient");
-        clientField.setAccessible(true);
-        clientField.set(
-                streamLoad, mockHttpClient(mockResponse(503, "Bad Gateway from proxy", false)));
+                        backendUtils,
+                        dorisOptions,
+                        "topic_test",
+                        "db",
+                        "test_kafka_tbl",
+                        mockHttpClient(mockResponse(503, "Bad Gateway from proxy", false)));
 
         // the executor thread sets its alive flag as its first statement; wait for it so
         // the flush cannot lose the race against thread startup (pre-existing behavior)
