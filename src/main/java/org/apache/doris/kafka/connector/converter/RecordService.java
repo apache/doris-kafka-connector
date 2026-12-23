@@ -66,6 +66,8 @@ public class RecordService {
     private DorisSystemService dorisSystemService;
     private SchemaChangeManager schemaChangeManager;
     private DorisOptions dorisOptions;
+    private String database;
+    private String tableName;
     private RecordTypeRegister recordTypeRegister;
     private Set<RecordDescriptor.FieldDescriptor> missingFields;
     private Map<String, TableDescriptor> dorisTableDescriptorCache;
@@ -79,13 +81,15 @@ public class RecordService {
         this.converter.configure(converterConfig, false);
     }
 
-    public RecordService(DorisOptions dorisOptions) {
-        this(dorisOptions, new DorisSystemService(dorisOptions));
-    }
-
-    public RecordService(DorisOptions dorisOptions, DorisSystemService dorisSystemService) {
+    public RecordService(
+            DorisOptions dorisOptions,
+            DorisSystemService dorisSystemService,
+            String database,
+            String tableName) {
         this();
         this.dorisOptions = dorisOptions;
+        this.database = database;
+        this.tableName = tableName;
         this.recordTypeRegister = new RecordTypeRegister(dorisOptions);
         this.dorisSystemService = dorisSystemService;
         this.schemaChangeManager = new SchemaChangeManager(dorisOptions, dorisSystemService);
@@ -104,11 +108,7 @@ public class RecordService {
                         record.kafkaOffset());
                 return null;
             }
-            String topicTable = dorisOptions.getTopicMapTable(recordDescriptor.getTopicName());
-            checkAndApplyTableChangesIfNeeded(
-                    dorisOptions.resolveDatabase(topicTable),
-                    dorisOptions.resolveTable(topicTable),
-                    recordDescriptor);
+            checkAndApplyTableChangesIfNeeded(tableName, recordDescriptor);
 
             List<String> nonKeyFieldNames = recordDescriptor.getNonKeyFieldNames();
             if (recordDescriptor.isDelete()) {
@@ -150,19 +150,19 @@ public class RecordService {
     }
 
     private void checkAndApplyTableChangesIfNeeded(
-            String database, String tableName, RecordDescriptor recordDescriptor) {
-        if (!hasTable(database, tableName)) {
+            String tableName, RecordDescriptor recordDescriptor) {
+        if (!hasTable(tableName)) {
             // TODO Table does not exist, lets attempt to create it.
             LOG.warn("The {} table does not exist, please create it manually.", tableName);
             throw new DorisException(
                     "The " + tableName + " table does not exist, please create it manually.");
         } else {
             // Table exists, lets attempt to alter it if necessary.
-            alterTableIfNeeded(database, tableName, recordDescriptor);
+            alterTableIfNeeded(tableName, recordDescriptor);
         }
     }
 
-    private boolean hasTable(String database, String tableName) {
+    private boolean hasTable(String tableName) {
         if (!dorisTableDescriptorCache.containsKey(tableName)) {
             boolean exist = dorisSystemService.tableExists(database, tableName);
             if (exist) {
@@ -173,9 +173,9 @@ public class RecordService {
         return true;
     }
 
-    private void alterTableIfNeeded(String database, String tableName, RecordDescriptor record) {
+    private void alterTableIfNeeded(String tableName, RecordDescriptor record) {
         // Resolve table metadata from the database
-        final TableDescriptor table = fetchDorisTableDescriptor(database, tableName);
+        final TableDescriptor table = fetchDorisTableDescriptor(tableName);
 
         missingFields = resolveMissingFields(record, table);
         if (missingFields.isEmpty()) {
@@ -200,7 +200,7 @@ public class RecordService {
         for (RecordDescriptor.FieldDescriptor missingField : missingFields) {
             schemaChangeManager.addColumnDDL(database, tableName, missingField);
         }
-        TableDescriptor newTableDescriptor = obtainTableSchema(database, tableName);
+        TableDescriptor newTableDescriptor = obtainTableSchema(tableName);
         dorisTableDescriptorCache.put(tableName, newTableDescriptor);
     }
 
@@ -217,16 +217,16 @@ public class RecordService {
         return missingFields;
     }
 
-    private TableDescriptor fetchDorisTableDescriptor(String database, String tableName) {
+    private TableDescriptor fetchDorisTableDescriptor(String tableName) {
         if (!dorisTableDescriptorCache.containsKey(tableName)
                 || Objects.isNull(dorisTableDescriptorCache.get(tableName))) {
-            TableDescriptor tableDescriptor = obtainTableSchema(database, tableName);
+            TableDescriptor tableDescriptor = obtainTableSchema(tableName);
             dorisTableDescriptorCache.put(tableName, tableDescriptor);
         }
         return dorisTableDescriptorCache.get(tableName);
     }
 
-    private TableDescriptor obtainTableSchema(String database, String tableName) {
+    private TableDescriptor obtainTableSchema(String tableName) {
         Schema schema = RestService.getSchema(dorisOptions, database, tableName, LOG);
         List<ColumnDescriptor> columnDescriptors = new ArrayList<>();
         schema.getProperties()

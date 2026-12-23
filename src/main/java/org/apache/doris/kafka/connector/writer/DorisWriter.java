@@ -72,9 +72,13 @@ public abstract class DorisWriter {
             DorisConnectMonitor connectMonitor) {
         this.topic = topic;
         this.partition = partition;
-        if (StringUtils.isNotEmpty(dorisOptions.getDatabase()) || tableName.contains(".")) {
-            this.dbName = dorisOptions.resolveDatabase(tableName);
-            this.tableName = dorisOptions.resolveTable(tableName);
+        this.tableName = tableName;
+        if (StringUtils.isNotEmpty(dorisOptions.getDatabase())) {
+            this.dbName = dorisOptions.getDatabase();
+        } else if (tableName.contains(".")) {
+            String[] dbTbl = tableName.split("\\.");
+            this.dbName = dbTbl[0];
+            this.tableName = dbTbl[1];
         } else {
             LOG.error("Error params database {}, table {}, topic {}", dbName, tableName, topic);
             throw new ArgumentsException("Failed to get database and table names");
@@ -92,7 +96,8 @@ public abstract class DorisWriter {
 
         this.dorisOptions = dorisOptions;
         this.connectionProvider = connectionProvider;
-        this.recordService = new RecordService(dorisOptions, dorisSystemService);
+        this.recordService =
+                new RecordService(dorisOptions, dorisSystemService, dbName, this.tableName);
         this.connectMonitor = connectMonitor;
     }
 

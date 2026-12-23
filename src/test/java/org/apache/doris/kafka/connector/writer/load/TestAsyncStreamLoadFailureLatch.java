@@ -81,12 +81,7 @@ public class TestAsyncStreamLoadFailureLatch {
         when(backendUtils.getAvailableBackend()).thenReturn("be:8040");
         AsyncDorisStreamLoad streamLoad =
                 new AsyncDorisStreamLoad(
-                        backendUtils,
-                        options,
-                        "orders-topic",
-                        options.getDatabase(),
-                        "orders",
-                        client);
+                        backendUtils, options, "orders-topic", "db", "orders", client);
         awaitLoadThread(streamLoad);
         return streamLoad;
     }
@@ -392,12 +387,7 @@ public class TestAsyncStreamLoadFailureLatch {
         when(backendUtils.getAvailableBackend()).thenReturn("be1:8040", "be2:8040");
         AsyncDorisStreamLoad streamLoad =
                 new AsyncDorisStreamLoad(
-                        backendUtils,
-                        options,
-                        "orders-topic",
-                        options.getDatabase(),
-                        "orders",
-                        client);
+                        backendUtils, options, "orders-topic", "db", "orders", client);
         awaitLoadThread(streamLoad);
 
         streamLoad.flush("label-failover", dataBuffer());
@@ -552,7 +542,7 @@ public class TestAsyncStreamLoadFailureLatch {
                         backendUtils,
                         new DorisOptions((Map) gzipProps),
                         "orders-topic",
-                        gzipProps.getProperty(DorisSinkConnectorConfig.DORIS_DATABASE),
+                        "db",
                         "orders",
                         client);
         awaitLoadThread(streamLoad);

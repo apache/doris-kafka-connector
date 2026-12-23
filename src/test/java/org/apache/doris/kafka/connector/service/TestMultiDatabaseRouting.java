@@ -24,31 +24,28 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import java.lang.reflect.Field;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.Map;
 import org.apache.doris.kafka.connector.cfg.DorisOptions;
 import org.apache.doris.kafka.connector.cfg.DorisSinkConnectorConfig;
 import org.apache.doris.kafka.connector.connection.ConnectionProvider;
-import org.apache.doris.kafka.connector.converter.RecordService;
-import org.apache.doris.kafka.connector.converter.schema.SchemaChangeManager;
+import org.apache.doris.kafka.connector.connection.DorisHttpClientFactory;
 import org.apache.doris.kafka.connector.metrics.DorisConnectMonitor;
 import org.apache.doris.kafka.connector.testutil.RecordingHttpClient;
 import org.apache.doris.kafka.connector.utils.BackendUtils;
 import org.apache.doris.kafka.connector.utils.ConfigCheckUtils;
-import org.apache.doris.kafka.connector.writer.DorisWriter;
+import org.apache.doris.kafka.connector.utils.HttpUtils;
 import org.apache.doris.kafka.connector.writer.StreamLoadWriter;
 import org.apache.doris.kafka.connector.writer.TestRecordBuffer;
 import org.apache.kafka.common.TopicPartition;
@@ -60,13 +57,11 @@ import org.junit.After;
 import org.junit.Assert;
 import org.junit.Before;
 import org.junit.Test;
+import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
 
 /** Without doris.database, each writer uses the database from its doris.topic2table.map entry. */
 public class TestMultiDatabaseRouting {
-    private static final String LOAD_RESULT =
-            "{\"TxnId\":1,\"Status\":\"Success\",\"Message\":\"OK\",\"TwoPhaseCommit\":\"true\"}";
-
     private MockedStatic<RestService> restService;
     private MockedStatic<BackendUtils> backendUtils;
 
@@ -85,7 +80,7 @@ public class TestMultiDatabaseRouting {
         restService.close();
     }
 
-    private static Map<String, String> config(String database) {
+    private static Map<String, String> config(String database, String topicMap) {
         Map<String, String> config = new HashMap<>();
         config.put(DorisSinkConnectorConfig.NAME, "multi-database-test");
         config.put(DorisSinkConnectorConfig.DORIS_URLS, "fe");
@@ -93,80 +88,65 @@ public class TestMultiDatabaseRouting {
         config.put(DorisSinkConnectorConfig.DORIS_HTTP_PORT, "8030");
         config.put(DorisSinkConnectorConfig.DORIS_USER, "root");
         config.put(DorisSinkConnectorConfig.DORIS_PASSWORD, "");
-        config.put(DorisSinkConnectorConfig.TOPICS_TABLES_MAP, "a:db1.t,b:db2.t");
-        config.put(DorisSinkConnectorConfig.CONVERTER_MODE, "debezium_ingestion");
-        config.put(DorisSinkConnectorConfig.DEBEZIUM_SCHEMA_EVOLUTION, "basic");
+        config.put(DorisSinkConnectorConfig.TOPICS_TABLES_MAP, topicMap);
         config.put(ConfigCheckUtils.TASK_ID, "0");
         if (database != null) {
             config.put(DorisSinkConnectorConfig.DORIS_DATABASE, database);
         }
         DorisSinkConnectorConfig.setDefaultValues(config);
         config.put(DorisSinkConnectorConfig.JMX_OPT, "false");
-        config.put(DorisSinkConnectorConfig.ENABLE_COMBINE_FLUSH, "false");
         return config;
     }
 
-    private static RecordingHttpClient injectClient(DorisWriter writer) throws Exception {
-        Field loadField = writer.getClass().getDeclaredField("dorisStreamLoad");
-        loadField.setAccessible(true);
-        Object streamLoad = loadField.get(writer);
+    /** Starts the writer of a topic and returns the client that receives its stream loads. */
+    private static RecordingHttpClient startTask(DorisSinkService service, String topic) {
         RecordingHttpClient client = new RecordingHttpClient();
-        client.addResponse(200, LOAD_RESULT);
-        Field clientField = streamLoad.getClass().getDeclaredField("httpClient");
-        clientField.setAccessible(true);
-        clientField.set(streamLoad, client);
+        client.addResponse(200, "{\"TxnId\":1,\"Status\":\"Success\",\"Message\":\"OK\"}");
+        try (MockedConstruction<HttpUtils> ignored =
+                mockConstruction(
+                        HttpUtils.class,
+                        (http, context) -> when(http.getHttpClient()).thenReturn(client))) {
+            service.startTask(new TopicPartition(topic, 0));
+        }
         return client;
     }
 
-    @Test
-    public void oneTaskLoadsEachTopicIntoItsDatabase() throws Exception {
-        TopicPartition topicA = new TopicPartition("a", 0);
-        TopicPartition topicB = new TopicPartition("b", 0);
-        SinkTaskContext context = mock(SinkTaskContext.class);
-        when(context.assignment()).thenReturn(new HashSet<>(Arrays.asList(topicA, topicB)));
+    private static void assertLoads(
+            String database, String topicMap, String targetOfA, String targetOfB) {
+        for (boolean combineFlush : new boolean[] {false, true}) {
+            Map<String, String> config = config(database, topicMap);
+            config.put(DorisSinkConnectorConfig.BUFFER_COUNT_RECORDS, "1");
+            config.put(DorisSinkConnectorConfig.ENABLE_COMBINE_FLUSH, String.valueOf(combineFlush));
+            DorisSinkService service =
+                    DorisSinkServiceFactory.getDorisSinkService(
+                            config, mock(SinkTaskContext.class), new DorisOptions(config));
+            RecordingHttpClient clientA = startTask(service, "a");
+            RecordingHttpClient clientB = startTask(service, "b");
 
-        for (String database : new String[] {null, ""}) {
-            for (boolean combineFlush : new boolean[] {false, true}) {
-                Map<String, String> config = config(database);
-                config.put(DorisSinkConnectorConfig.CONVERTER_MODE, "normal");
-                config.put(DorisSinkConnectorConfig.BUFFER_COUNT_RECORDS, "1");
-                DorisDefaultSinkService service =
-                        combineFlush
-                                ? new DorisCombinedSinkService(config, context)
-                                : new DorisDefaultSinkService(config, context);
-                service.startTask(topicA);
-                service.startTask(topicB);
-                Map<String, RecordingHttpClient> clients = new HashMap<>();
-                for (Map.Entry<DorisDefaultSinkService.WriterKey, DorisWriter> entry :
-                        service.writer.entrySet()) {
-                    clients.put(
-                            entry.getKey().isFor("a", combineFlush ? -1 : 0) ? "a" : "b",
-                            injectClient(entry.getValue()));
-                }
+            service.insert(TestRecordBuffer.newSinkRecord("a", "{}", 1, Schema.STRING_SCHEMA));
+            service.insert(TestRecordBuffer.newSinkRecord("b", "{}", 1, Schema.STRING_SCHEMA));
+            // waits for the asynchronous loads of combine flush
+            service.commit(Collections.emptyMap());
 
-                service.insert(
-                        Arrays.asList(
-                                TestRecordBuffer.newSinkRecord(
-                                        "a", "{\"id\":1}", 1, Schema.STRING_SCHEMA),
-                                TestRecordBuffer.newSinkRecord(
-                                        "b", "{\"id\":2}", 1, Schema.STRING_SCHEMA)));
-                if (combineFlush) {
-                    // waits for the asynchronous loads
-                    service.commit(Collections.emptyMap());
-                }
-
-                String mode = "database=" + database + ", combineFlush=" + combineFlush;
-                Assert.assertEquals(
-                        mode,
-                        "http://be:8040/api/db1/t/_stream_load",
-                        clients.get("a").getLastRequestUri());
-                Assert.assertEquals(
-                        mode,
-                        "http://be:8040/api/db2/t/_stream_load",
-                        clients.get("b").getLastRequestUri());
-                service.close();
-            }
+            String mode = "database=" + database + ", combineFlush=" + combineFlush;
+            Assert.assertEquals(
+                    mode,
+                    "http://be:8040/api/" + targetOfA + "/_stream_load",
+                    clientA.getLastRequestUri());
+            Assert.assertEquals(
+                    mode,
+                    "http://be:8040/api/" + targetOfB + "/_stream_load",
+                    clientB.getLastRequestUri());
+            service.close();
         }
+    }
+
+    @Test
+    public void oneTaskLoadsEachTopicIntoItsDatabase() {
+        assertLoads(null, "a:db1.t,b:db2.t", "db1/t", "db2/t");
+        assertLoads("", "a:db1.t,b:db2.t", "db1/t", "db2/t");
+        assertLoads("db", "a:t1,b:t2", "db/t1", "db/t2");
+
         // the unique-key check of the non-combined writers also asks for the right database
         restService.verify(
                 () -> RestService.isUniqueKeyType(any(), eq("db1"), eq("t"), any()), times(2));
@@ -182,67 +162,59 @@ public class TestMultiDatabaseRouting {
         when(connection.prepareStatement(anyString())).thenReturn(statement);
         ConnectionProvider provider = mock(ConnectionProvider.class);
         when(provider.getOrEstablishConnection()).thenReturn(connection);
-        StreamLoadWriter writer =
-                new StreamLoadWriter(
-                        "db1.t",
-                        "a",
-                        0,
-                        new DorisOptions(config(null)),
-                        provider,
-                        mock(DorisSystemService.class),
-                        mock(DorisConnectMonitor.class));
 
-        writer.fetchOffset();
+        newWriter(config(null, "a:db1.t"), provider, mock(DorisSystemService.class)).fetchOffset();
 
         verify(connection).prepareStatement(contains("SHOW TRANSACTION FROM db1 WHERE"));
-        writer.close();
     }
 
     @Test
     public void schemaEvolutionUsesDatabaseFromTopicMap() throws Exception {
-        String dorisSchema =
-                "{\"keysType\":\"DUP_KEYS\",\"properties\":[{\"name\":\"id\",\"type\":\"INT\"}],\"status\":200}";
+        Map<String, String> config = config(null, "a:db1.t");
+        config.put(DorisSinkConnectorConfig.CONVERTER_MODE, "debezium_ingestion");
+        config.put(DorisSinkConnectorConfig.DEBEZIUM_SCHEMA_EVOLUTION, "basic");
+        org.apache.doris.kafka.connector.model.doris.Schema dorisSchema =
+                new ObjectMapper()
+                        .readValue(
+                                "{\"properties\":[{\"name\":\"id\",\"type\":\"INT\"}]}",
+                                org.apache.doris.kafka.connector.model.doris.Schema.class);
         restService
                 .when(() -> RestService.getSchema(any(), eq("db1"), eq("t"), any()))
-                .thenReturn(
-                        new ObjectMapper()
-                                .readValue(
-                                        dorisSchema,
-                                        org.apache.doris.kafka.connector.model.doris.Schema.class));
+                .thenReturn(dorisSchema);
         DorisSystemService systemService = mock(DorisSystemService.class);
         when(systemService.tableExists("db1", "t")).thenReturn(true);
-        SchemaChangeManager schemaChangeManager = mock(SchemaChangeManager.class);
-        RecordService recordService =
-                new RecordService(new DorisOptions(config(null)), systemService);
-        recordService.setSchemaChangeManager(schemaChangeManager);
-
-        Schema row =
+        Schema schema =
                 SchemaBuilder.struct()
                         .field("id", Schema.INT32_SCHEMA)
-                        .field("name", Schema.OPTIONAL_STRING_SCHEMA)
-                        .optional()
+                        .field("name", Schema.STRING_SCHEMA)
                         .build();
-        Schema envelope =
-                SchemaBuilder.struct()
-                        .name("a.Envelope")
-                        .field("before", row)
-                        .field("after", row)
-                        .field("op", Schema.STRING_SCHEMA)
-                        .build();
-        Struct value =
-                new Struct(envelope)
-                        .put("after", new Struct(row).put("id", 1).put("name", "x"))
-                        .put("op", "c");
+        Struct value = new Struct(schema).put("id", 1).put("name", "x");
+        StreamLoadWriter writer = newWriter(config, mock(ConnectionProvider.class), systemService);
+        RecordingHttpClient client = new RecordingHttpClient();
+        client.addResponse(200, "{\"code\":0}");
 
-        recordService.processStructRecord(TestRecordBuffer.newSinkRecord("a", value, 1, envelope));
+        try (MockedStatic<DorisHttpClientFactory> factory =
+                mockStatic(DorisHttpClientFactory.class)) {
+            factory.when(() -> DorisHttpClientFactory.create(any())).thenReturn(client);
+            writer.insert(TestRecordBuffer.newSinkRecord("a", value, 1, schema));
+        }
 
-        verify(schemaChangeManager).addColumnDDL(eq("db1"), eq("t"), any());
+        verify(systemService).isColumnExist("db1", "t", "name");
+        Assert.assertEquals(
+                "http://fe:8030/api/query/default_cluster/db1", client.getLastRequestUri());
     }
 
-    @Test
-    public void configuredDatabaseIsUnchanged() {
-        DorisOptions options = new DorisOptions(config("db"));
-        Assert.assertEquals("db", options.resolveDatabase("t"));
-        Assert.assertEquals("t", options.resolveTable("t"));
+    private static StreamLoadWriter newWriter(
+            Map<String, String> config,
+            ConnectionProvider provider,
+            DorisSystemService systemService) {
+        return new StreamLoadWriter(
+                "db1.t",
+                "a",
+                0,
+                new DorisOptions(config),
+                provider,
+                systemService,
+                mock(DorisConnectMonitor.class));
     }
 }
