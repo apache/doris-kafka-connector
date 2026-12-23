@@ -75,11 +75,16 @@ public class AsyncDorisStreamLoad extends DataLoad {
     private AtomicReference<Throwable> exception = new AtomicReference<>(null);
 
     public AsyncDorisStreamLoad(
-            BackendUtils backendUtils, DorisOptions dorisOptions, String topic, String table) {
+            BackendUtils backendUtils,
+            DorisOptions dorisOptions,
+            String topic,
+            String database,
+            String table) {
         this(
                 backendUtils,
                 dorisOptions,
                 topic,
+                database,
                 table,
                 new HttpUtils(dorisOptions.getTlsOptions()).getHttpClient());
     }
@@ -88,9 +93,10 @@ public class AsyncDorisStreamLoad extends DataLoad {
             BackendUtils backendUtils,
             DorisOptions dorisOptions,
             String topic,
+            String database,
             String table,
             CloseableHttpClient httpClient) {
-        this.database = dorisOptions.getDatabase();
+        this.database = database;
         this.table = table;
         this.user = dorisOptions.getUser();
         this.password = dorisOptions.getPassword();

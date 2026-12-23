@@ -85,7 +85,7 @@ public class TestRecordService {
 
         SchemaChangeManager mockSchemaChangeManager = Mockito.mock(SchemaChangeManager.class);
         DorisSystemService mockDorisSystemService = mock(DorisSystemService.class);
-        doNothing().when(mockSchemaChangeManager).addColumnDDL(anyString(), any());
+        doNothing().when(mockSchemaChangeManager).addColumnDDL(anyString(), anyString(), any());
         when(mockDorisSystemService.tableExists(anyString(), anyString())).thenReturn(true);
         recordService.setDorisSystemService(mockDorisSystemService);
         recordService.setSchemaChangeManager(mockSchemaChangeManager);

@@ -230,7 +230,8 @@ public class TestCombineFlushFailedLoadCommits {
         BackendUtils backendUtils = mock(BackendUtils.class);
         when(backendUtils.getAvailableBackend()).thenReturn("be:8040");
         AsyncDorisStreamLoad replacement =
-                new AsyncDorisStreamLoad(backendUtils, options, TOPIC, TABLE, client);
+                new AsyncDorisStreamLoad(
+                        backendUtils, options, TOPIC, options.getDatabase(), TABLE, client);
         awaitLoadThread(replacement);
         field.set(writer, replacement);
         return replacement;

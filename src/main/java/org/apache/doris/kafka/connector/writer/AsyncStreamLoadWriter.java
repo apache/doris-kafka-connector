@@ -58,7 +58,7 @@ public class AsyncStreamLoadWriter extends DorisWriter {
         this.labelGenerator = new LabelGenerator(topic, partition, tableIdentifier);
         BackendUtils backendUtils = BackendUtils.getInstance(dorisOptions, LOG);
         this.dorisStreamLoad =
-                new AsyncDorisStreamLoad(backendUtils, dorisOptions, topic, this.tableName);
+                new AsyncDorisStreamLoad(backendUtils, dorisOptions, topic, dbName, this.tableName);
         this.scheduledExecutorService =
                 new ScheduledThreadPoolExecutor(
                         1, new DefaultThreadFactory("stream-load-flush-interval"));

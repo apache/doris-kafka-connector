@@ -115,11 +115,10 @@ public class RestService {
     }
 
     public static boolean isUniqueKeyType(
-            DorisOptions dorisOptions, String tableName, Logger logger) {
+            DorisOptions dorisOptions, String database, String tableName, Logger logger) {
         try {
             return UNIQUE_KEYS_TYPE.equals(
-                    getSchema(dorisOptions, dorisOptions.getDatabase(), tableName, logger)
-                            .getKeysType());
+                    getSchema(dorisOptions, database, tableName, logger).getKeysType());
         } catch (Exception e) {
             logger.error("Failed to match table unique key types", e);
             throw new DorisException(e);

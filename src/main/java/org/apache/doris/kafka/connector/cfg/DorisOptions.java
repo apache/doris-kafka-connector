@@ -29,6 +29,7 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.doris.kafka.connector.converter.ConverterMode;
 import org.apache.doris.kafka.connector.converter.schema.SchemaEvolutionMode;
 import org.apache.doris.kafka.connector.model.BehaviorOnNullValues;
@@ -331,6 +332,20 @@ public class DorisOptions {
             return topic;
         }
         return topicMap.get(topic);
+    }
+
+    /**
+     * Database of a table from doris.topic2table.map, which is `db.table` without doris.database.
+     */
+    public String resolveDatabase(String table) {
+        return StringUtils.isNotEmpty(database) ? database : table.split("\\.")[0];
+    }
+
+    /** Table name without the `db.` prefix that is used when doris.database is empty. */
+    public String resolveTable(String table) {
+        return StringUtils.isNotEmpty(database) || !table.contains(".")
+                ? table
+                : table.split("\\.")[1];
     }
 
     public String getTableNameField() {

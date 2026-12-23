@@ -127,7 +127,7 @@ public class TestDorisDefaultSinkServiceGetOffset {
         service = new DorisDefaultSinkService((Map) props, context);
         restServiceMock = mockStatic(RestService.class);
         restServiceMock
-                .when(() -> RestService.isUniqueKeyType(any(), any(), any()))
+                .when(() -> RestService.isUniqueKeyType(any(), any(), any(), any()))
                 .thenReturn(false);
         httpClient = mock(CloseableHttpClient.class);
         stubHttpClientSuccess();
@@ -164,7 +164,8 @@ public class TestDorisDefaultSinkServiceGetOffset {
     private DorisStreamLoad newMockedStreamLoad(String topic, String table) throws Exception {
         BackendUtils backendUtils = mock(BackendUtils.class);
         when(backendUtils.getAvailableBackend()).thenReturn("127.0.0.1:8040");
-        return new DorisStreamLoad(backendUtils, dorisOptions, topic, table, httpClient);
+        return new DorisStreamLoad(
+                backendUtils, dorisOptions, topic, dorisOptions.getDatabase(), table, httpClient);
     }
 
     /**

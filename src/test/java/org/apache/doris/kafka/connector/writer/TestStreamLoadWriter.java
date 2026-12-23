@@ -110,7 +110,7 @@ public class TestStreamLoadWriter {
                                 dorisConnectMonitor));
 
         mockRestService
-                .when(() -> RestService.isUniqueKeyType(any(), any(), any()))
+                .when(() -> RestService.isUniqueKeyType(any(), any(), any(), any()))
                 .thenReturn(true);
         doReturn(label2Status).when(streamLoadWriter).fetchLabel2Status();
         return streamLoadWriter;
@@ -144,7 +144,7 @@ public class TestStreamLoadWriter {
         streamLoadWriter.setDorisStreamLoad(streamLoad);
 
         mockRestService
-                .when(() -> RestService.isUniqueKeyType(any(), any(), any()))
+                .when(() -> RestService.isUniqueKeyType(any(), any(), any(), any()))
                 .thenReturn(true);
         dorisWriter = streamLoadWriter;
         dorisWriter.insert(TestRecordBuffer.newSinkRecord("doris-1", 1));
@@ -170,7 +170,7 @@ public class TestStreamLoadWriter {
                         dorisConnectMonitor);
 
         mockRestService
-                .when(() -> RestService.isUniqueKeyType(any(), any(), any()))
+                .when(() -> RestService.isUniqueKeyType(any(), any(), any(), any()))
                 .thenReturn(false);
         SinkRecord record = TestRecordBuffer.newSinkRecord("doris-1", 2);
         dorisWriter.putBuffer(record);
@@ -183,7 +183,7 @@ public class TestStreamLoadWriter {
         StreamLoadWriter dorisWriter = (StreamLoadWriter) mockStreamLoadWriter(new HashMap<>());
         // test 2PC in unique key model scenario
         mockRestService
-                .when(() -> RestService.isUniqueKeyType(any(), any(), any()))
+                .when(() -> RestService.isUniqueKeyType(any(), any(), any(), any()))
                 .thenReturn(true);
         dorisWriter.checkDorisTableKey("unique_table");
         Assert.assertFalse(dorisOptions.enable2PC());
@@ -194,7 +194,7 @@ public class TestStreamLoadWriter {
         StreamLoadWriter dorisWriter = (StreamLoadWriter) mockStreamLoadWriter(new HashMap<>());
         // test 2PC in not unique key model scenario
         mockRestService
-                .when(() -> RestService.isUniqueKeyType(any(), any(), any()))
+                .when(() -> RestService.isUniqueKeyType(any(), any(), any(), any()))
                 .thenReturn(false);
         dorisWriter.checkDorisTableKey("not_unique_table");
         Assert.assertTrue(dorisOptions.enable2PC());
@@ -203,7 +203,7 @@ public class TestStreamLoadWriter {
     @Test
     public void testTableKeyCheckRunsBeforeLoadResourcesAreCreated() {
         mockRestService
-                .when(() -> RestService.isUniqueKeyType(any(), any(), any()))
+                .when(() -> RestService.isUniqueKeyType(any(), any(), any(), any()))
                 .thenThrow(new IllegalStateException("table check failed"));
 
         try (MockedStatic<BackendUtils> mockedBackendUtils = mockStatic(BackendUtils.class)) {

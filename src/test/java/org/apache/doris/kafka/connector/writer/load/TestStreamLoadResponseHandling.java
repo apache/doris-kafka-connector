@@ -100,7 +100,12 @@ public class TestStreamLoadResponseHandling {
         when(backendUtils.getAvailableBackend()).thenReturn("127.0.0.1:8040");
         restServiceMock = mockStatic(RestService.class);
         DorisStreamLoad streamLoad =
-                new DorisStreamLoad(backendUtils, dorisOptions, "topic_test", "test_kafka_tbl");
+                new DorisStreamLoad(
+                        backendUtils,
+                        dorisOptions,
+                        "topic_test",
+                        dorisOptions.getDatabase(),
+                        "test_kafka_tbl");
         Field clientField = DorisStreamLoad.class.getDeclaredField("httpClient");
         clientField.setAccessible(true);
         clientField.set(streamLoad, httpClient);
@@ -115,7 +120,11 @@ public class TestStreamLoadResponseHandling {
         restServiceMock = mockStatic(RestService.class);
         AsyncDorisStreamLoad streamLoad =
                 new AsyncDorisStreamLoad(
-                        backendUtils, dorisOptions, "topic_test", "test_kafka_tbl");
+                        backendUtils,
+                        dorisOptions,
+                        "topic_test",
+                        dorisOptions.getDatabase(),
+                        "test_kafka_tbl");
         Field clientField = AsyncDorisStreamLoad.class.getDeclaredField("httpClient");
         clientField.setAccessible(true);
         clientField.set(streamLoad, httpClient);
@@ -306,7 +315,7 @@ public class TestStreamLoadResponseHandling {
                         mock(DorisConnectMonitor.class));
         writer.setDorisStreamLoad(streamLoad);
         restServiceMock
-                .when(() -> RestService.isUniqueKeyType(any(), any(), any()))
+                .when(() -> RestService.isUniqueKeyType(any(), any(), any(), any()))
                 .thenReturn(false);
 
         writer.insert(newSinkRecord("topic_test", "{\"id\":1}", 100));
@@ -334,7 +343,11 @@ public class TestStreamLoadResponseHandling {
         restServiceMock = mockStatic(RestService.class);
         AsyncDorisStreamLoad streamLoad =
                 new AsyncDorisStreamLoad(
-                        backendUtils, dorisOptions, "topic_test", "test_kafka_tbl");
+                        backendUtils,
+                        dorisOptions,
+                        "topic_test",
+                        dorisOptions.getDatabase(),
+                        "test_kafka_tbl");
         Field clientField = AsyncDorisStreamLoad.class.getDeclaredField("httpClient");
         clientField.setAccessible(true);
         clientField.set(

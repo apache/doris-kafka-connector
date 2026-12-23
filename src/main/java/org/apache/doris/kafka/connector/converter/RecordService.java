@@ -104,8 +104,11 @@ public class RecordService {
                         record.kafkaOffset());
                 return null;
             }
-            String tableName = dorisOptions.getTopicMapTable(recordDescriptor.getTopicName());
-            checkAndApplyTableChangesIfNeeded(tableName, recordDescriptor);
+            String topicTable = dorisOptions.getTopicMapTable(recordDescriptor.getTopicName());
+            checkAndApplyTableChangesIfNeeded(
+                    dorisOptions.resolveDatabase(topicTable),
+                    dorisOptions.resolveTable(topicTable),
+                    recordDescriptor);
 
             List<String> nonKeyFieldNames = recordDescriptor.getNonKeyFieldNames();
             if (recordDescriptor.isDelete()) {
@@ -147,21 +150,21 @@ public class RecordService {
     }
 
     private void checkAndApplyTableChangesIfNeeded(
-            String tableName, RecordDescriptor recordDescriptor) {
-        if (!hasTable(tableName)) {
+            String database, String tableName, RecordDescriptor recordDescriptor) {
+        if (!hasTable(database, tableName)) {
             // TODO Table does not exist, lets attempt to create it.
             LOG.warn("The {} table does not exist, please create it manually.", tableName);
             throw new DorisException(
                     "The " + tableName + " table does not exist, please create it manually.");
         } else {
             // Table exists, lets attempt to alter it if necessary.
-            alterTableIfNeeded(tableName, recordDescriptor);
+            alterTableIfNeeded(database, tableName, recordDescriptor);
         }
     }
 
-    private boolean hasTable(String tableName) {
+    private boolean hasTable(String database, String tableName) {
         if (!dorisTableDescriptorCache.containsKey(tableName)) {
-            boolean exist = dorisSystemService.tableExists(dorisOptions.getDatabase(), tableName);
+            boolean exist = dorisSystemService.tableExists(database, tableName);
             if (exist) {
                 dorisTableDescriptorCache.put(tableName, null);
             }
@@ -170,9 +173,9 @@ public class RecordService {
         return true;
     }
 
-    private void alterTableIfNeeded(String tableName, RecordDescriptor record) {
+    private void alterTableIfNeeded(String database, String tableName, RecordDescriptor record) {
         // Resolve table metadata from the database
-        final TableDescriptor table = fetchDorisTableDescriptor(tableName);
+        final TableDescriptor table = fetchDorisTableDescriptor(database, tableName);
 
         missingFields = resolveMissingFields(record, table);
         if (missingFields.isEmpty()) {
@@ -195,9 +198,9 @@ public class RecordService {
                     "Cannot alter table " + tableName + " because schema evolution is disabled");
         }
         for (RecordDescriptor.FieldDescriptor missingField : missingFields) {
-            schemaChangeManager.addColumnDDL(tableName, missingField);
+            schemaChangeManager.addColumnDDL(database, tableName, missingField);
         }
-        TableDescriptor newTableDescriptor = obtainTableSchema(tableName);
+        TableDescriptor newTableDescriptor = obtainTableSchema(database, tableName);
         dorisTableDescriptorCache.put(tableName, newTableDescriptor);
     }
 
@@ -214,18 +217,17 @@ public class RecordService {
         return missingFields;
     }
 
-    private TableDescriptor fetchDorisTableDescriptor(String tableName) {
+    private TableDescriptor fetchDorisTableDescriptor(String database, String tableName) {
         if (!dorisTableDescriptorCache.containsKey(tableName)
                 || Objects.isNull(dorisTableDescriptorCache.get(tableName))) {
-            TableDescriptor tableDescriptor = obtainTableSchema(tableName);
+            TableDescriptor tableDescriptor = obtainTableSchema(database, tableName);
             dorisTableDescriptorCache.put(tableName, tableDescriptor);
         }
         return dorisTableDescriptorCache.get(tableName);
     }
 
-    private TableDescriptor obtainTableSchema(String tableName) {
-        Schema schema =
-                RestService.getSchema(dorisOptions, dorisOptions.getDatabase(), tableName, LOG);
+    private TableDescriptor obtainTableSchema(String database, String tableName) {
+        Schema schema = RestService.getSchema(dorisOptions, database, tableName, LOG);
         List<ColumnDescriptor> columnDescriptors = new ArrayList<>();
         schema.getProperties()
                 .forEach(

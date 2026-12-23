@@ -78,7 +78,7 @@ public class StreamLoadWriter extends DorisWriter {
         this.dorisCommitter = new DorisCommitter(dorisOptions, backendUtils);
         try {
             this.dorisStreamLoad =
-                    new DorisStreamLoad(backendUtils, dorisOptions, topic, this.tableName);
+                    new DorisStreamLoad(backendUtils, dorisOptions, topic, dbName, this.tableName);
         } catch (RuntimeException e) {
             this.dorisCommitter.close();
             throw e;
@@ -90,7 +90,7 @@ public class StreamLoadWriter extends DorisWriter {
     public void checkDorisTableKey(String tableName) {
         if (dorisOptions.enable2PC()
                 && !dorisOptions.force2PC()
-                && RestService.isUniqueKeyType(dorisOptions, tableName, LOG)) {
+                && RestService.isUniqueKeyType(dorisOptions, dbName, tableName, LOG)) {
             LOG.info(
                     "The {} table type is unique model, the two phase commit default value should be disabled.",
                     tableName);
@@ -124,10 +124,7 @@ public class StreamLoadWriter extends DorisWriter {
     @VisibleForTesting
     public Map<String, String> fetchLabel2Status() {
         String querySQL =
-                String.format(
-                        TRANSACTION_LABEL_PATTEN,
-                        dorisOptions.getDatabase(),
-                        labelGenerator.buildLabelPrefix());
+                String.format(TRANSACTION_LABEL_PATTEN, dbName, labelGenerator.buildLabelPrefix());
         LOG.info("query doris offset by sql: {}", querySQL);
         Map<String, String> label2Status = new HashMap<>();
         try (PreparedStatement ps =
