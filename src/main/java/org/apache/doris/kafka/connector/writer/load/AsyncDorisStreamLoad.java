@@ -125,6 +125,8 @@ public class AsyncDorisStreamLoad extends DataLoad {
 
     public void start() {
         if (!loadThreadAlive) {
+            // set before the thread runs, so that an immediate flush or start sees it as alive
+            loadThreadAlive = true;
             this.loadExecutorService.execute(loadAsyncExecutor);
         }
     }
@@ -192,7 +194,6 @@ public class AsyncDorisStreamLoad extends DataLoad {
         @Override
         public void run() {
             LOG.info("LoadAsyncExecutor start");
-            loadThreadAlive = true;
             while (started.get()) {
                 try {
                     RecordBuffer buffer = flushQueue.poll(2000L, TimeUnit.MILLISECONDS);
